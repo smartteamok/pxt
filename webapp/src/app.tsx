@@ -3064,8 +3064,7 @@ export class ProjectView
     async newUserCreatedProject(firstProject: boolean): Promise<void> {
         if (pxt.appTarget.appTheme.nameProjectFirst || pxt.appTarget.appTheme.chooseLanguageRestrictionOnNewProject) {
             const projectSettings = await this.askForProjectCreationOptionsAsync()
-            const { name, languageRestriction } = projectSettings
-            this.newProject({ name, languageRestriction, firstProject });
+            this.newProject({ ...projectSettings, firstProject });
         } else {
             this.newProject({ firstProject });
         }
@@ -3078,6 +3077,12 @@ export class ProjectView
         let cfg = pxt.U.clone(options.prj.config);
         cfg.name = options.name || pxt.commands.getDefaultProjectName?.() || lf("Untitled");
         cfg.documentation = options.documentation;
+        if (options.toolboxFilter) {
+            cfg.toolboxFilter = options.toolboxFilter;
+        }
+        if (options.smartteamCourse) {
+            (cfg as any).smartteamCourse = options.smartteamCourse;
+        }
         let files: pxt.workspace.ScriptText = Util.clone(options.prj.files)
         if (options.filesOverride) {
             Util.jsonCopyFrom(files, options.filesOverride);

@@ -669,6 +669,8 @@ declare namespace pxt.editor {
         skillmapProject?: boolean;
         simTheme?: Partial<pxt.PackageConfig>;
         firstProject?: boolean;
+        smartteamCourse?: string;
+        toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
     }
 
     export interface ProjectFilters {

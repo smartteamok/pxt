@@ -1661,8 +1661,114 @@ export class ExitAndSaveDialog extends data.Component<ISettingsProps, ExitAndSav
 export interface NewProjectDialogState {
     name?: string;
     languageRestriction?: pxt.editor.LanguageRestriction;
+    smartteamCourse?: SmartTeamCourseId;
     emoji?: string;
     visible?: boolean;
+}
+
+type SmartTeamCourseId = "grade1" | "grade2" | "grade3" | "grade4" | "grade5" | "grade6";
+
+interface SmartTeamCourseOption {
+    id: SmartTeamCourseId;
+    label: string;
+    enabled: boolean;
+    toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
+}
+
+const SMARTTEAM_BASE_HIDDEN_NAMESPACES: pxt.Map<"hidden"> = {
+    basic: "hidden",
+    input: "hidden",
+    music: "hidden",
+    led: "hidden",
+    light: "hidden",
+    pins: "hidden"
+};
+
+const SMARTTEAM_GRADE_1_FILTER: pxt.PackageConfig["toolboxFilter"] = {
+    namespaces: {
+        ...SMARTTEAM_BASE_HIDDEN_NAMESPACES,
+        functions: "hidden",
+        logic: "hidden",
+        Math: "hidden",
+        maths: "hidden",
+        variables: "hidden",
+        text: "hidden",
+        arrays: "hidden",
+        addpackage: "hidden",
+        radio: "hidden",
+        serial: "hidden",
+        smartteamDigitalInputs: "hidden",
+        smartteamAnalogInputs: "hidden",
+        smartteamDisplay: "hidden"
+    },
+    blocks: {
+        smartteam_control_if_then: "hidden",
+        smartteam_control_on_logo_pressed: "hidden",
+        smartteam_control_start_stopwatch: "hidden",
+        smartteam_control_stopwatch: "hidden",
+        device_while: "hidden",
+        smartteam_outputs_rgb_leds_color: "hidden",
+        smartteam_outputs_rgb_leds_rgb: "hidden",
+        smartteam_motors_robot_move: "hidden",
+        smartteam_motors_robot_move_speed: "hidden",
+        smartteam_motors_robot_stop: "hidden",
+        smartteam_motors_fan_control: "hidden",
+        smartteam_motors_servo_set_angle: "hidden",
+        smartteam_motors_servo_move_gradually: "hidden"
+    }
+};
+
+const SMARTTEAM_GRADE_6_FILTER: pxt.PackageConfig["toolboxFilter"] = {
+    namespaces: {
+        ...SMARTTEAM_BASE_HIDDEN_NAMESPACES
+    },
+    blocks: {}
+};
+
+const SMARTTEAM_COURSE_OPTIONS: SmartTeamCourseOption[] = [
+    { id: "grade1", label: "1º grado", enabled: true, toolboxFilter: SMARTTEAM_GRADE_1_FILTER },
+    { id: "grade2", label: "2º grado", enabled: false },
+    { id: "grade3", label: "3º grado", enabled: false },
+    { id: "grade4", label: "4º grado", enabled: false },
+    { id: "grade5", label: "5º grado", enabled: false },
+    { id: "grade6", label: "6º grado", enabled: true, toolboxFilter: SMARTTEAM_GRADE_6_FILTER }
+];
+
+function smartTeamProjectFilters(toolboxFilter: pxt.PackageConfig["toolboxFilter"]): pxt.editor.ProjectFilters {
+    const filters: pxt.editor.ProjectFilters = {};
+
+    if (toolboxFilter.namespaces) {
+        filters.namespaces = {};
+        for (const namespace of Object.keys(toolboxFilter.namespaces)) {
+            filters.namespaces[namespace] = smartTeamFilterState(toolboxFilter.namespaces[namespace]);
+        }
+    }
+
+    if (toolboxFilter.blocks) {
+        filters.blocks = {};
+        for (const block of Object.keys(toolboxFilter.blocks)) {
+            filters.blocks[block] = smartTeamFilterState(toolboxFilter.blocks[block]);
+        }
+    }
+
+    return filters;
+}
+
+function smartTeamFilterState(value: "visible" | "hidden" | "disabled"): pxt.editor.FilterState {
+    switch (value) {
+        case "visible":
+            return pxt.editor.FilterState.Visible;
+        case "hidden":
+            return pxt.editor.FilterState.Hidden;
+        case "disabled":
+            return pxt.editor.FilterState.Disabled;
+        default:
+            return assertNever(value);
+    }
+}
+
+function assertNever(value: never): never {
+    throw new Error(`Unexpected SmartTEAM filter state: ${value}`);
 }
 
 export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectDialogState> {
@@ -1687,7 +1793,8 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
             name: pxt.commands.getDefaultProjectName?.() || "",
             emoji: "",
             visible: true,
-            languageRestriction: pxt.editor.LanguageRestriction.Standard
+            languageRestriction: pxt.editor.LanguageRestriction.Standard,
+            smartteamCourse: undefined
         });
     }
 
@@ -1704,6 +1811,13 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
         });
     }
 
+    handleSmartTeamCourseChange = (smartteamCourse: SmartTeamCourseId) => {
+        const option = SMARTTEAM_COURSE_OPTIONS.find(course => course.id === smartteamCourse);
+        if (!option?.enabled) return;
+
+        this.setState({ smartteamCourse });
+    }
+
     promptUserAsync() {
         this.show();
         return new Promise<pxt.editor.ProjectCreationOptions>(resolve => {
@@ -1712,19 +1826,25 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
     }
 
     save = () => {
-        const { name, languageRestriction } = this.state;
+        const { name, languageRestriction, smartteamCourse } = this.state;
+        const course = SMARTTEAM_COURSE_OPTIONS.find(option => option.id === smartteamCourse);
+        if (!course?.enabled) return;
+        const toolboxFilter = course.toolboxFilter;
 
         this.hide();
         if (this.createProjectCb) {
             this.createProjectCb({
                 name,
-                languageRestriction
+                languageRestriction,
+                smartteamCourse,
+                toolboxFilter,
+                filters: smartTeamProjectFilters(toolboxFilter)
             });
         }
 
         pxt.tickEvent(
             'newprojectdialog.projectcreate',
-            { language: languageRestriction },
+            { language: languageRestriction, smartteamCourse },
             { interactiveConsent: true }
         );
         this.createProjectCb = null;
@@ -1744,7 +1864,7 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
     }
 
     renderCore() {
-        const { visible, name, emoji } = this.state;
+        const { visible, name, emoji, smartteamCourse } = this.state;
         const { python, chooseLanguageRestrictionOnNewProject } = pxt.appTarget.appTheme;
 
         const actions: sui.ModalButton[] = [
@@ -1752,7 +1872,8 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
                 label: lf("Create"),
                 onclick: this.save,
                 icon: 'check',
-                className: 'approve positive'
+                className: 'approve positive',
+                disabled: !smartteamCourse
             }
         ];
 
@@ -1788,6 +1909,31 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
                         label={prompt} labelWrapper="p" autoComplete={false}
                         value={name || ''} onChange={this.handleTextChange} onEnter={this.save}
                         selectOnMount={!mobile} autoFocus={!mobile} />
+                </div>
+                <div className="ui form">
+                    <p>{lf("Selecciona el curso.")}</p>
+                    <div className="ui six buttons">
+                        {SMARTTEAM_COURSE_OPTIONS.map(option => {
+                            const selected = smartteamCourse === option.id;
+                            const className = [
+                                "ui button",
+                                selected ? "primary" : "",
+                                !option.enabled ? "disabled" : ""
+                            ].filter(c => !!c).join(" ");
+                            return <button
+                                key={option.id}
+                                type="button"
+                                className={className}
+                                disabled={!option.enabled}
+                                aria-pressed={selected}
+                                onClick={() => this.handleSmartTeamCourseChange(option.id)}
+                                onKeyDown={fireClickOnEnter}
+                            >
+                                {option.label}
+                            </button>
+                        })}
+                    </div>
+                    {!smartteamCourse && <p className="ui small text">{lf("Debes seleccionar un curso para crear el proyecto.")}</p>}
                 </div>
             </div>
             {chooseLanguageRestrictionOnNewProject && <div>
