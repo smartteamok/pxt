@@ -673,21 +673,9 @@ declare namespace pxt.editor {
         toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
     }
 
-    export interface NewProjectOptionGroup {
-        id: string;
-        label: string;
-        required?: boolean;
-        style?: "buttons" | "select";
-        options: NewProjectOption[];
-    }
+    export type NewProjectOptionGroup = pxt.NewProjectOptionGroup;
 
-    export interface NewProjectOption {
-        id: string;
-        label: string;
-        disabled?: boolean;
-        projectConfig?: pxt.Map<any>;
-        toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
-    }
+    export type NewProjectOption = pxt.NewProjectOption;
 
     export interface ProjectFilters {
         namespaces?: { [index: string]: FilterState; }; // Disabled = 2, Hidden = 0, Visible = 1

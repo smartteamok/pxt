@@ -36,6 +36,22 @@ declare namespace pxt {
         teachertool?: TeacherToolConfig;
     }
 
+    interface NewProjectOptionGroup {
+        id: string;
+        label: string;
+        required?: boolean;
+        style?: "buttons" | "select";
+        options: NewProjectOption[];
+    }
+
+    interface NewProjectOption {
+        id: string;
+        label: string;
+        disabled?: boolean;
+        projectConfig?: pxt.Map<any>;
+        toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
+    }
+
     interface PackagesConfig {
         approvedOrgs?: string[];
         releases?: pxt.Map<string[]>;  // per major version list of approved company/project#tag
@@ -501,7 +517,7 @@ declare namespace pxt {
         leanShare?: boolean; // use leanscript.html instead of script.html for sharing pages
         nameProjectFirst?: boolean; // prompt user to name project when creating new one
         chooseLanguageRestrictionOnNewProject?: boolean; // include 'options' menu when creating a new project
-        newProjectOptionGroups?: pxt.editor.NewProjectOptionGroup[]; // target-provided options to render in the new project dialog
+        newProjectOptionGroups?: pxt.NewProjectOptionGroup[]; // target-provided options to render in the new project dialog
         githubEditor?: boolean; // allow editing github repositories from the editor
         githubCompiledJs?: boolean; // commit binary.js in commit when creating a github release,
         blocksCollapsing?: boolean; // collapse/uncollapse functions/event in blocks
