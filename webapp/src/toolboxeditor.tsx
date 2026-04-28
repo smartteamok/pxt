@@ -73,6 +73,10 @@ export abstract class ToolboxEditor extends srceditor.Editor {
         }
 
         if (filters) {
+            if (filters.namespaces && shouldHideCategory(ns, filters.namespaces)) {
+                return false;
+            }
+
             // These categories are special and won't have any children so we need to check the filters manually
             if (ns === "variables" && (!filters.blocks ||
                 filters.blocks["variables_set"] ||

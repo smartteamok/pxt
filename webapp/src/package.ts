@@ -1012,16 +1012,6 @@ async function getHostCacheAsync(): Promise<pxt.BrowserUtils.IDBObjectStoreWrapp
 export function getProjectToolboxFilters() {
     const filters: pxt.editor.ProjectFilters = {};
 
-    const deps = mainPkg.sortedDeps();
-    // sort the dependencies by level and then id. lower level overrides
-    // higher level
-    deps.sort((a, b) => {
-        if (a.level === b.level) {
-            return pxt.U.strcmp(a.id, b.id);
-        }
-        return b.level - a.level;
-    });
-
     const applyProjectFilter = (projectFilter: pxt.PackageConfig["toolboxFilter"], key: keyof pxt.PackageConfig["toolboxFilter"]) => {
         if (!projectFilter[key]) {
             return
@@ -1044,6 +1034,22 @@ export function getProjectToolboxFilters() {
             }
         }
     }
+
+    const mainProjectFilter = mainPkg.config?.toolboxFilter;
+    if (mainProjectFilter) {
+        applyProjectFilter(mainProjectFilter, "blocks");
+        applyProjectFilter(mainProjectFilter, "namespaces");
+    }
+
+    const deps = mainPkg.sortedDeps();
+    // sort the dependencies by level and then id. lower level overrides
+    // higher level
+    deps.sort((a, b) => {
+        if (a.level === b.level) {
+            return pxt.U.strcmp(a.id, b.id);
+        }
+        return b.level - a.level;
+    });
 
     for (const dep of deps) {
         const projectFilter = dep.config?.toolboxFilter;

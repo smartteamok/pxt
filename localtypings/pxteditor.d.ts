@@ -669,6 +669,24 @@ declare namespace pxt.editor {
         skillmapProject?: boolean;
         simTheme?: Partial<pxt.PackageConfig>;
         firstProject?: boolean;
+        projectConfig?: pxt.Map<any>;
+        toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
+    }
+
+    export interface NewProjectOptionGroup {
+        id: string;
+        label: string;
+        required?: boolean;
+        style?: "buttons" | "select";
+        options: NewProjectOption[];
+    }
+
+    export interface NewProjectOption {
+        id: string;
+        label: string;
+        disabled?: boolean;
+        projectConfig?: pxt.Map<any>;
+        toolboxFilter?: pxt.PackageConfig["toolboxFilter"];
     }
 
     export interface ProjectFilters {
@@ -1186,6 +1204,7 @@ declare namespace pxt.editor {
         showUploadInstructionsAsync?: (fn: string, url: string, confirmAsync: (options: any) => Promise<number>) => Promise<void>;
         showProgramTooLargeErrorAsync?: (variants: string[], confirmAsync: (options: any) => Promise<number>) => Promise<pxt.commands.RecompileOptions>;
         toolboxOptions?: IToolboxOptions;
+        newProjectOptionGroups?: NewProjectOptionGroup[];
         blocklyPatch?: (pkgTargetVersion: string, dom: Element) => void;
         webUsbPairDialogAsync?: (pairAsync: () => Promise<boolean>, confirmAsync: (options: any) => Promise<number>) => Promise<number>;
         mkPacketIOWrapper?: (io: pxt.packetio.PacketIO) => pxt.packetio.PacketIOWrapper;

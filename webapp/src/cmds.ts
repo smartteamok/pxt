@@ -333,6 +333,10 @@ export function setExtensionResult(res: ExtensionResult) {
     applyExtensionResult();
 }
 
+export function getExtensionNewProjectOptionGroups(): pxt.editor.NewProjectOptionGroup[] {
+    return extensionResult?.newProjectOptionGroups || [];
+}
+
 function applyExtensionResult() {
     const res = extensionResult;
     if (!res) return;

@@ -6,6 +6,7 @@ import * as data from "./data";
 import * as sui from "./sui";
 import * as core from "./core";
 import * as auth from "./auth";
+import * as cmds from "./cmds";
 import * as codecard from "./codecard"
 import * as carousel from "./carousel";
 import { showAboutDialogAsync } from "./dialogs";
@@ -1661,8 +1662,73 @@ export class ExitAndSaveDialog extends data.Component<ISettingsProps, ExitAndSav
 export interface NewProjectDialogState {
     name?: string;
     languageRestriction?: pxt.editor.LanguageRestriction;
+    selectedNewProjectOptions?: pxt.Map<string>;
     emoji?: string;
     visible?: boolean;
+}
+
+function getNewProjectOptionGroups(): pxt.editor.NewProjectOptionGroup[] {
+    const targetGroups = pxt.appTarget.appTheme.newProjectOptionGroups || [];
+    const extensionGroups = cmds.getExtensionNewProjectOptionGroups();
+    return targetGroups.concat(extensionGroups)
+        .filter(group => !!group?.id && !!group?.label && !!group?.options?.length);
+}
+
+function toolboxFilterToProjectFilters(toolboxFilter: pxt.PackageConfig["toolboxFilter"]): pxt.editor.ProjectFilters {
+    const filters: pxt.editor.ProjectFilters = {};
+
+    if (toolboxFilter.namespaces) {
+        filters.namespaces = {};
+        for (const namespace of Object.keys(toolboxFilter.namespaces)) {
+            filters.namespaces[namespace] = filterStateFromString(toolboxFilter.namespaces[namespace]);
+        }
+    }
+
+    if (toolboxFilter.blocks) {
+        filters.blocks = {};
+        for (const block of Object.keys(toolboxFilter.blocks)) {
+            filters.blocks[block] = filterStateFromString(toolboxFilter.blocks[block]);
+        }
+    }
+
+    return filters;
+}
+
+function filterStateFromString(value: "visible" | "hidden" | "disabled"): pxt.editor.FilterState {
+    switch (value) {
+        case "visible":
+            return pxt.editor.FilterState.Visible;
+        case "hidden":
+            return pxt.editor.FilterState.Hidden;
+        case "disabled":
+            return pxt.editor.FilterState.Disabled;
+        default:
+            return assertNeverFilterState(value);
+    }
+}
+
+function assertNeverFilterState(value: never): never {
+    throw new Error(`Unexpected toolbox filter state: ${value}`);
+}
+
+function mergeToolboxFilter(target: pxt.PackageConfig["toolboxFilter"] | undefined, source?: pxt.PackageConfig["toolboxFilter"]): pxt.PackageConfig["toolboxFilter"] | undefined {
+    if (!source) return target;
+
+    if (!target) {
+        target = {
+            namespaces: {},
+            blocks: {}
+        };
+    }
+
+    if (source.namespaces) {
+        pxt.Util.jsonMergeFrom(target.namespaces, source.namespaces);
+    }
+    if (source.blocks) {
+        pxt.Util.jsonMergeFrom(target.blocks, source.blocks);
+    }
+
+    return target;
 }
 
 export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectDialogState> {
@@ -1687,7 +1753,8 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
             name: pxt.commands.getDefaultProjectName?.() || "",
             emoji: "",
             visible: true,
-            languageRestriction: pxt.editor.LanguageRestriction.Standard
+            languageRestriction: pxt.editor.LanguageRestriction.Standard,
+            selectedNewProjectOptions: {}
         });
     }
 
@@ -1704,6 +1771,19 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
         });
     }
 
+    handleNewProjectOptionChange = (groupId: string, optionId: string) => {
+        const group = getNewProjectOptionGroups().find(g => g.id === groupId);
+        const option = group?.options.find(o => o.id === optionId);
+        if (!option || option.disabled) return;
+
+        this.setState({
+            selectedNewProjectOptions: {
+                ...this.state.selectedNewProjectOptions,
+                [groupId]: optionId
+            }
+        });
+    }
+
     promptUserAsync() {
         this.show();
         return new Promise<pxt.editor.ProjectCreationOptions>(resolve => {
@@ -1711,14 +1791,50 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
         });
     }
 
+    private getSelectedNewProjectOptions(): pxt.editor.NewProjectOption[] {
+        const selected = this.state.selectedNewProjectOptions || {};
+        return getNewProjectOptionGroups()
+            .map(group => group.options.find(option => option.id === selected[group.id]))
+            .filter((option): option is pxt.editor.NewProjectOption => !!option);
+    }
+
+    private hasRequiredNewProjectOptions(): boolean {
+        const selected = this.state.selectedNewProjectOptions || {};
+        return getNewProjectOptionGroups()
+            .filter(group => group.required)
+            .every(group => !!selected[group.id]);
+    }
+
+    private getAdditionalProjectCreationOptions(): pxt.editor.ProjectCreationOptions {
+        const selectedOptions = this.getSelectedNewProjectOptions();
+        let projectConfig: pxt.Map<any>;
+        let toolboxFilter: pxt.PackageConfig["toolboxFilter"] | undefined;
+
+        for (const option of selectedOptions) {
+            if (option.projectConfig) {
+                if (!projectConfig) projectConfig = {};
+                pxt.Util.jsonMergeFrom(projectConfig, option.projectConfig);
+            }
+            toolboxFilter = mergeToolboxFilter(toolboxFilter, option.toolboxFilter);
+        }
+
+        return {
+            projectConfig,
+            toolboxFilter,
+            filters: toolboxFilter ? toolboxFilterToProjectFilters(toolboxFilter) : undefined
+        };
+    }
+
     save = () => {
         const { name, languageRestriction } = this.state;
+        if (!this.hasRequiredNewProjectOptions()) return;
 
         this.hide();
         if (this.createProjectCb) {
             this.createProjectCb({
                 name,
-                languageRestriction
+                languageRestriction,
+                ...this.getAdditionalProjectCreationOptions()
             });
         }
 
@@ -1743,16 +1859,69 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
         pxt.tickEvent('newprojectdialog.codeoptions.show');
     }
 
+    private renderNewProjectOptionGroup(group: pxt.editor.NewProjectOptionGroup): JSX.Element {
+        const selectedId = this.state.selectedNewProjectOptions?.[group.id];
+
+        if (group.style === "select") {
+            return <div key={group.id} className="ui form">
+                <p>{pxt.Util.rlf(group.label)}</p>
+                <select
+                    className="ui dropdown"
+                    id={`new-project-option-${group.id}`}
+                    value={selectedId || ""}
+                    onChange={e => this.handleNewProjectOptionChange(group.id, e.currentTarget.value)}
+                    aria-label={pxt.Util.rlf(group.label)}
+                >
+                    <option value="" disabled>{lf("Select an option")}</option>
+                    {group.options.map(option =>
+                        <option key={option.id} value={option.id} disabled={option.disabled}>
+                            {pxt.Util.rlf(option.label)}
+                        </option>
+                    )}
+                </select>
+            </div>;
+        }
+
+        return <div key={group.id} className="ui form">
+            <p>{pxt.Util.rlf(group.label)}</p>
+            <div className={`ui ${group.options.length} buttons`}>
+                {group.options.map(option => {
+                    const selected = selectedId === option.id;
+                    const className = [
+                        "ui button",
+                        selected ? "primary" : "",
+                        option.disabled ? "disabled" : ""
+                    ].filter(c => !!c).join(" ");
+
+                    return <button
+                        key={option.id}
+                        type="button"
+                        className={className}
+                        disabled={option.disabled}
+                        aria-pressed={selected}
+                        onClick={() => this.handleNewProjectOptionChange(group.id, option.id)}
+                        onKeyDown={fireClickOnEnter}
+                    >
+                        {pxt.Util.rlf(option.label)}
+                    </button>
+                })}
+            </div>
+        </div>;
+    }
+
     renderCore() {
         const { visible, name, emoji } = this.state;
         const { python, chooseLanguageRestrictionOnNewProject } = pxt.appTarget.appTheme;
+        const newProjectOptionGroups = getNewProjectOptionGroups();
+        const missingRequiredOptions = !this.hasRequiredNewProjectOptions();
 
         const actions: sui.ModalButton[] = [
             {
                 label: lf("Create"),
                 onclick: this.save,
                 icon: 'check',
-                className: 'approve positive'
+                className: 'approve positive',
+                disabled: missingRequiredOptions
             }
         ];
 
@@ -1789,6 +1958,8 @@ export class NewProjectDialog extends data.Component<ISettingsProps, NewProjectD
                         value={name || ''} onChange={this.handleTextChange} onEnter={this.save}
                         selectOnMount={!mobile} autoFocus={!mobile} />
                 </div>
+                {newProjectOptionGroups.map(group => this.renderNewProjectOptionGroup(group))}
+                {missingRequiredOptions && <p className="ui small text">{lf("Select all required options to create the project.")}</p>}
             </div>
             {chooseLanguageRestrictionOnNewProject && <div>
                 <br />
