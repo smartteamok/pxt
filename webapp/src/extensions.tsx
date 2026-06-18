@@ -203,6 +203,7 @@ export class Extensions extends data.Component<ISettingsProps, ExtensionsState> 
         frame.className = `extension-frame extension-frame-${name}`;
         frame.allowFullscreen = true;
         frame.setAttribute('sandbox', 'allow-same-origin allow-scripts');
+        frame.setAttribute('allow', 'camera; microphone; serial; usb; bluetooth');
         frame.frameBorder = "0";
         frame.style.display = "none";
 
